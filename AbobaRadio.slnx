@@ -3,6 +3,7 @@
     <Project Path="src/AbobaRadio.Core/AbobaRadio.Core.csproj" />
     <Project Path="src/AbobaRadio.Data/AbobaRadio.Data.csproj" />
     <Project Path="src/AbobaRadio.Server/AbobaRadio.Server.csproj" />
+    <Project Path="src/AbobaRadio.Station/AbobaRadio.Station.csproj" />
     <Project Path="src/AbobaRadio.Telegram/AbobaRadio.Telegram.csproj" />
   </Folder>
   <Folder Name="/tests/">

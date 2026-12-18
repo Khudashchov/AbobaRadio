@@ -1,12 +1,15 @@
 using AbobaRadio.Data;
 using AbobaRadio.Server;
+using AbobaRadio.Station;
 using AbobaRadio.Telegram;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Order matters: folders first, then migrations (inside AddRadioData), then the bot.
+// Order matters: folders first, then migrations (inside AddRadioData), then the station
+// workers and the bot.
 builder.Services.AddHostedService<StorageInitializer>();
 builder.Services.AddRadioData(builder.Configuration);
+builder.Services.AddRadioStation(builder.Configuration);
 builder.Services.AddRadioTelegram(builder.Configuration);
 
 builder.Services.AddHealthChecks()
@@ -15,8 +18,9 @@ builder.Services.AddHealthChecks()
 var app = builder.Build();
 
 // Internal endpoints only: the bot is reachable inside the compose network,
-// Liquidsoap and Icecast will call it here (stage 5).
+// Liquidsoap and Icecast call it here.
 app.MapHealthChecks("/health");
+app.MapIcecastAuth();
 
 await app.RunAsync();
 

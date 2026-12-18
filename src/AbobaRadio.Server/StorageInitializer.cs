@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 namespace AbobaRadio.Server;
 
 /// <summary>
-/// Makes sure the database folder and media root exist before anything touches them.
+/// Makes sure the database folder and the media folders exist before anything touches them.
 /// </summary>
 public sealed partial class StorageInitializer(
     IOptions<StorageOptions> options,
@@ -20,7 +20,11 @@ public sealed partial class StorageInitializer(
             Directory.CreateDirectory(databaseFolder);
         }
 
-        Directory.CreateDirectory(Path.Combine(storage.MediaPath, MediaLayout.BaseFolder));
+        foreach (var folder in new[] { MediaLayout.BaseFolder, MediaLayout.FriendsFolder, MediaLayout.IntrosFolder })
+        {
+            Directory.CreateDirectory(Path.Combine(storage.MediaPath, folder));
+        }
+
         LogReady(storage.DatabasePath, storage.MediaPath);
 
         return Task.CompletedTask;

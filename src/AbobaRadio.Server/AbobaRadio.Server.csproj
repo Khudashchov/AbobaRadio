@@ -6,7 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AbobaRadio.Data\AbobaRadio.Data.csproj" />
+    <InternalsVisibleTo Include="AbobaRadio.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AbobaRadio.Station\AbobaRadio.Station.csproj" />
     <ProjectReference Include="..\AbobaRadio.Telegram\AbobaRadio.Telegram.csproj" />
   </ItemGroup>
 
