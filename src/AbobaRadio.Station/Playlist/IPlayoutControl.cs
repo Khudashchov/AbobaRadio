@@ -1,8 +1,7 @@
 namespace AbobaRadio.Station.Playlist;
 
 /// <summary>
-/// Commands to the playout engine. Liquidsoap implements it in stage 5 (D-012);
-/// until then <see cref="NullPlayoutControl"/> only logs.
+/// Commands to the playout engine: <c>LiquidsoapPlayoutControl</c> (D-012, D-031).
 /// </summary>
 public interface IPlayoutControl
 {

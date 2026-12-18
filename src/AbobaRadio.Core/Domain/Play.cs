@@ -18,9 +18,18 @@ public sealed class Play
     /// </summary>
     public int? Position { get; set; }
 
+    /// <summary>
+    /// When the track went on air; while <see cref="Queued"/> it is when Liquidsoap took it.
+    /// </summary>
     public DateTime StartedAt { get; set; }
 
-    /// <summary>Null while the track is on air.</summary>
+    /// <summary>
+    /// Liquidsoap has taken the track but it is not on air yet: Liquidsoap fetches the next
+    /// item while the current one plays and confirms the start later (stage 5).
+    /// </summary>
+    public bool Queued { get; set; }
+
+    /// <summary>Null while the track is queued or on air.</summary>
     public DateTime? EndedAt { get; set; }
 
     public PlayEndReason? EndReason { get; set; }

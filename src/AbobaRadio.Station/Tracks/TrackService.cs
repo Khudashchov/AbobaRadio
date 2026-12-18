@@ -33,6 +33,7 @@ public sealed partial class TrackService(
     PlaylistService playlist,
     TrackDownloadChannel downloads,
     IAudioDownloader downloader,
+    IAudioProbe probe,
     ITrackEvents events,
     IOptions<DownloaderOptions> downloaderOptions,
     IOptions<RadioOptions> radioOptions,
@@ -96,6 +97,8 @@ public sealed partial class TrackService(
             throw;
         }
 
+        // Web uploads come without a duration; the Mini App needs it for the progress bar.
+        track.DurationMs ??= (await probe.ProbeAsync(media.FullPath(relative), cancellationToken)).DurationMs;
         track.FilePath = relative;
         track.State = TrackState.Ready;
         await db.SaveChangesAsync(cancellationToken);

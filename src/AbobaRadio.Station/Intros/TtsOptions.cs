@@ -14,8 +14,11 @@ public sealed class TtsOptions
     [Required]
     public Uri BaseUrl { get; set; } = new("http://tts:5000/");
 
-    /// <summary>Speaker of the multi-speaker voice; empty means the voice's default.</summary>
-    public string? Speaker { get; set; }
+    /// <summary>
+    /// Speaker of the multi-speaker voice (lada, mykyta, tetiana); empty means the voice's default.
+    /// The author chose mykyta (D-031).
+    /// </summary>
+    public string? Speaker { get; set; } = "mykyta";
 
     /// <summary>Longest text the host reads (keeps intros short and synthesis fast).</summary>
     [Range(1, 2000)]

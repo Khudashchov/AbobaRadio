@@ -39,6 +39,7 @@ app.MapWebAppApi();
 // Caddy does not expose them.
 app.MapHealthChecks("/health");
 app.MapIcecastAuth();
+app.MapPlayout();
 
 await app.RunAsync();
 

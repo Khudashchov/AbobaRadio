@@ -4,6 +4,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AbobaRadio.Station.Playlist;
 
+public enum PlayStartResult
+{
+    /// <summary>The play is on air now (or already was).</summary>
+    Started,
+
+    /// <summary>The play ended before it started (skipped, removed): Liquidsoap should skip it.</summary>
+    Ended,
+
+    NotFound,
+}
+
 public enum MoveResult
 {
     Done,
@@ -25,7 +36,7 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
         db.Plays
             .Include(p => p.Track).ThenInclude(t => t.AddedBy)
             .Include(p => p.Track).ThenInclude(t => t.Intro)
-            .Where(p => p.EndedAt == null)
+            .Where(p => p.EndedAt == null && !p.Queued)
             .OrderByDescending(p => p.StartedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -108,8 +119,7 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
 
         // Do not start the new cycle with the track that has just played.
         var lastTrackId = await db.Plays
-            .OrderByDescending(p => p.StartedAt)
-            .ThenByDescending(p => p.Id)
+            .OrderByDescending(p => p.Id)
             .Select(p => (int?)p.TrackId)
             .FirstOrDefaultAsync(cancellationToken);
         if (order.Length > 1 && order[0].TrackId == lastTrackId)
@@ -128,8 +138,7 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
         await ApplyPositionsAsync(positions, cancellationToken);
 
         var lastPlay = await db.Plays
-            .OrderByDescending(p => p.StartedAt)
-            .ThenByDescending(p => p.Id)
+            .OrderByDescending(p => p.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (lastPlay is not null)
         {
@@ -139,14 +148,28 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
     }
 
     /// <summary>
-    /// Ends the current play (if any) and puts the next slot on air. Liquidsoap calls this
-    /// through the bot when it needs the next item (stage 5). Returns null when the rotation is empty.
+    /// Ends the current play (if any) and puts the next slot on air at once:
+    /// <see cref="QueueNextAsync"/> followed by <see cref="StartAsync"/>. Returns null when the rotation is empty.
     /// </summary>
     public async Task<Play?> AdvanceAsync(CancellationToken cancellationToken)
     {
-        var now = time.GetUtcNow().UtcDateTime;
-        await EndCurrentAsync(PlayEndReason.Completed, now, cancellationToken);
+        var play = await QueueNextAsync(cancellationToken);
+        if (play is not null)
+        {
+            await StartAsync(play.Id, cancellationToken);
+        }
 
+        return play;
+    }
+
+    /// <summary>
+    /// Takes the next slot for Liquidsoap, which asks for it while the current track still plays.
+    /// The play stays <see cref="Play.Queued"/> until <see cref="StartAsync"/>; the cursor already
+    /// moves past it. Returns null when the rotation is empty.
+    /// </summary>
+    public async Task<Play?> QueueNextAsync(CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
         var cursor = await GetCursorAsync(cancellationToken);
         var next = await db.PlaylistSlots
             .Where(s => s.Position > cursor)
@@ -164,7 +187,10 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
             next = await db.PlaylistSlots.OrderBy(s => s.Position).FirstAsync(cancellationToken);
         }
 
-        var track = await db.Tracks.Include(t => t.Intro).SingleAsync(t => t.Id == next.TrackId, cancellationToken);
+        var track = await db.Tracks
+            .Include(t => t.Intro)
+            .Include(t => t.AddedBy)
+            .SingleAsync(t => t.Id == next.TrackId, cancellationToken);
         var play = new Play
         {
             TrackId = track.Id,
@@ -172,19 +198,69 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
             Position = next.Position,
             WithIntro = track.Intro is not null,
             StartedAt = now,
+            Queued = true,
         };
         db.Plays.Add(play);
         await db.SaveChangesAsync(cancellationToken);
         return play;
     }
 
-    /// <summary>Ends the play on air with <paramref name="reason"/>; false if nothing is playing.</summary>
-    public async Task<bool> EndCurrentAsync(PlayEndReason reason, CancellationToken cancellationToken) =>
-        await EndCurrentAsync(reason, time.GetUtcNow().UtcDateTime, cancellationToken);
-
-    private async Task<bool> EndCurrentAsync(PlayEndReason reason, DateTime now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Liquidsoap started airing <paramref name="playId"/>: it goes on air and every older open
+    /// play ends (the one on air as completed, queued ones that never aired as failed).
+    /// Repeated calls for a play on air change nothing.
+    /// </summary>
+    public async Task<PlayStartResult> StartAsync(long playId, CancellationToken cancellationToken)
     {
-        var open = await db.Plays.Where(p => p.EndedAt == null).ToListAsync(cancellationToken);
+        var play = await db.Plays.SingleOrDefaultAsync(p => p.Id == playId, cancellationToken);
+        if (play is null)
+        {
+            return PlayStartResult.NotFound;
+        }
+
+        if (play.EndedAt is not null)
+        {
+            return PlayStartResult.Ended;
+        }
+
+        if (!play.Queued)
+        {
+            return PlayStartResult.Started;
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var older = await db.Plays.Where(p => p.EndedAt == null && p.Id < playId).ToListAsync(cancellationToken);
+        foreach (var previous in older)
+        {
+            previous.EndedAt = now;
+            previous.EndReason = previous.Queued ? PlayEndReason.Failed : PlayEndReason.Completed;
+            previous.Queued = false;
+        }
+
+        play.Queued = false;
+        play.StartedAt = now;
+        await db.SaveChangesAsync(cancellationToken);
+        return PlayStartResult.Started;
+    }
+
+    /// <summary>Ends one play, on air or queued, e.g. when its file is missing.</summary>
+    public async Task EndAsync(long playId, PlayEndReason reason, CancellationToken cancellationToken)
+    {
+        var play = await db.Plays.SingleOrDefaultAsync(p => p.Id == playId && p.EndedAt == null, cancellationToken);
+        if (play is not null)
+        {
+            play.EndedAt = time.GetUtcNow().UtcDateTime;
+            play.EndReason = reason;
+            play.Queued = false;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Ends the play on air with <paramref name="reason"/>; false if nothing is playing.</summary>
+    public async Task<bool> EndCurrentAsync(PlayEndReason reason, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var open = await db.Plays.Where(p => p.EndedAt == null && !p.Queued).ToListAsync(cancellationToken);
         foreach (var play in open)
         {
             play.EndedAt = now;
@@ -195,12 +271,14 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
         return open.Count > 0;
     }
 
-    /// <summary>Position of the last play; zero before the first play of a cycle.</summary>
+    /// <summary>
+    /// Position of the last play taken (queued ones included; ids follow the order Liquidsoap took
+    /// them, start times may not); zero before the first play of a cycle.
+    /// </summary>
     private async Task<int> GetCursorAsync(CancellationToken cancellationToken)
     {
         var position = await db.Plays
-            .OrderByDescending(p => p.StartedAt)
-            .ThenByDescending(p => p.Id)
+            .OrderByDescending(p => p.Id)
             .Select(p => p.Position)
             .FirstOrDefaultAsync(cancellationToken);
         return position ?? 0;

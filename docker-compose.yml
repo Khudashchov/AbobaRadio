@@ -11,7 +11,8 @@ services:
       Radio__StreamUrl: https://${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}/stream
       WebApp__Url: https://${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}/app/
       Tts__BaseUrl: http://tts:5000/
-      Tts__Speaker: ${TTS_SPEAKER:-}
+      Tts__Speaker: ${TTS_SPEAKER:-mykyta}
+      Playout__LiquidsoapUrl: http://liquidsoap:8080/
     volumes:
       - bot-data:/data
       - media:/media
@@ -24,7 +25,8 @@ services:
     restart: unless-stopped
 
   icecast:
-    image: libretime/icecast:2.5.0
+    build: deploy/icecast
+    image: abobaradio-icecast
     restart: unless-stopped
     environment:
       ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?set ICECAST_SOURCE_PASSWORD in .env}
@@ -38,11 +40,13 @@ services:
     command: ["/etc/liquidsoap/radio.liq"]
     environment:
       ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?set ICECAST_SOURCE_PASSWORD in .env}
+      BOT_URL: http://bot:8080
     volumes:
       - ./deploy/liquidsoap/radio.liq:/etc/liquidsoap/radio.liq:ro
       - media:/media:ro
     depends_on:
       - icecast
+      - bot
 
   caddy:
     image: caddy:2.10-alpine

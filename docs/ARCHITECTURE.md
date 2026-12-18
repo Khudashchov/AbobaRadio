@@ -10,7 +10,8 @@
 Oracle Cloud Always Free, ARM VM (D-022) ─ docker compose
 ┌──────────────────────────────────────────────────────────────┐
 │  Caddy (HTTPS, radio.auranet.social)                         │
-│    ├─ /stream ──► Icecast ◄── Liquidsoap ◄── бот: «що далі?» │
+│    ├─ /stream ──► Icecast ◄── Liquidsoap ◄──► бот: «що далі?»│
+│        (токен перевіряє бот)        «почалось» / «пропусти» │
 │    ├─ /app/*  ──► бот: Mini App (статичні файли)             │
 │    └─ /api/*  ──► бот: API Mini App (підпис Telegram)        │
 │                                                              │
@@ -31,21 +32,28 @@ Oracle Cloud Always Free, ARM VM (D-022) ─ docker compose
   - посилання (лише дозволені хости, за замовчуванням YouTube і SoundCloud) → трек `Pending`, фонова черга `TrackDownloadWorker` запускає yt-dlp (MP3, до 15 хв, без плейлистів) → `Ready` + слот або `Failed`; бот пише учаснику результат (`ITrackEvents` → `TelegramTrackEvents`).
 - **Представлення** (D-016): після додавання кнопки «Голосове / Текст для ведучого / Без представлення», потім «Перед треком / Поверх початку». Голосове → `/media/intros/{id}-voice.ogg`; текст → Piper → `/media/intros/{id}-host.wav` (якщо TTS недоступний, текст зберігається й озвучиться пізніше). Крок діалогу «чекаю голосове / текст» — у пам'яті (`ConversationState`).
 - **Команди:** `/start` (з кнопкою Mini App), `/app` (відкрити Mini App, D-030), `/help`, `/listen` (особисте посилання з токеном), `/newlink` (новий токен), `/now`, `/queue` (наступні 10 з номерами треків), `/skip`, `/my` (свої треки з кнопками видалення), `/stats` (за 7 днів і за весь час). Адмін: `/skip` одразу, `/delete <№>`, `/move <№> <місце>`, `/shuffle`; власник: `/admin`, `/unadmin` (D-018, D-019, D-026).
-- **Пропуск** (D-026): поріг — половина поточних слухачів, округлення вгору, мінімум 1; голос один на учасника за відтворення; адмін пропускає одразу. Команда плеєру — `IPlayoutControl` (до етапу 5 лише лог).
+- **Пропуск** (D-026): поріг — половина поточних слухачів, округлення вгору, мінімум 1; голос один на учасника за відтворення; адмін пропускає одразу. Команда плеєру — `IPlayoutControl` → `LiquidsoapPlayoutControl` (`POST /skip`, D-031).
 
 ### Планувальник ефіру (всередині бота) — **[прийнято]** D-014, D-019
 - Пул: базова добірка + активні треки друзів + чартові треки.
-- Порядок: шафл по колу; адмін може переставити вручну. `PlaylistService`: `AdvanceAsync` завершує поточний `Play` і ставить наступний слот після курсора (після останнього — новий шафл, який не починається з щойно зіграного треку); новий трек — у випадкове місце серед ще не зіграних (D-029).
-- Фонові задачі: `ArchiveWorker` щогодини переводить треки друзів старші за 14 днів в архів; оновлення чартів кожні 2 дні (джерело — O-10, відкладено).
-- `AdvanceAsync` викликатиме Liquidsoap через внутрішній ендпоінт (етап 5); поки ефір грає `/media/base`.
+- Порядок: шафл по колу; адмін може переставити вручну. `PlaylistService` (D-031): `QueueNextAsync` бере наступний слот після курсора й створює `Play` у стані `Queued` (після останнього слота — новий шафл, який не починається з щойно зіграного треку); `StartAsync` ставить його в ефір і закриває старіші відкриті записи (той, що грав, — `Completed`, взяті, але не зіграні — `Failed`); `AdvanceAsync` = обидва кроки одразу. Новий трек — у випадкове місце серед ще не зіграних (D-029).
+- Базова добірка: `BaseLibrary` синхронізує `/media/base` з БД (нові файли → треки `Base` у ротації, зниклі → `Removed`), назва й тривалість — `IAudioProbe` (ffprobe), інакше з імені файлу.
+- Фонові задачі: `ArchiveWorker` щогодини переводить треки друзів старші за 14 днів в архів; `PlayoutWorker` сканує базу на старті й кожні `Playout__BaseScanMinutes` (10) хв і кожні 15 с готує репліки ведучого (`HostAnnouncements`); оновлення чартів кожні 2 дні (джерело — O-10, відкладено).
 
-### Ефір — **[прийнято]** D-012, D-013
-- Liquidsoap 24/7 запитує в бота наступний елемент через внутрішній HTTP-ендпоінт **[запропоновано]**, змішує представлення з треком (приглушення музики для «поверх») і віддає потік в Icecast.
-- Icecast роздає потік; доступ лише за токеном через listener authentication, події підключення/відключення йдуть у бот для статистики (D-021). Бот уже приймає їх на `POST /internal/icecast/auth` (`listener_add` → перевірка токена з `?token=` і відповідь `icecast-auth-user: 1`; `listener_remove` → кінець сесії); конфіг Icecast — етап 5.
-- Пропуск треку: бот дає команду Liquidsoap **[запропоновано]**.
+### Ефір — **[прийнято]** D-012, D-013; устрій — **[запропоновано]** D-031
+- **Liquidsoap** (`deploy/liquidsoap/radio.liq`) 24/7:
+  - `request.dynamic` питає бота `GET /internal/playout/next` → текстовий запит `annotate:kind="intro|track",play_id="…",title="…",artist="…"[,over_intro="…"]:/media/…` (204 — грати нічого). Liquidsoap бере наступний елемент наперед, поки грає поточний;
+  - на початку кожного елемента (`on_track`) шле `POST /internal/playout/started?play=ID`; лише тоді бот ставить відтворення в ефір. Відповідь `skip` означає, що відтворення вже пропущене, і Liquidsoap його перескакує;
+  - `over_intro` → голос у черзі `voice`, змішується з музикою через `smooth_add` (музика приглушується до 20 %);
+  - бот недоступний → `fallback` на `/media/base` з диска, повернення до бота одразу, як він відповість; зовсім порожньо → тиша (`mksafe`);
+  - керування для бота: harbor `POST /skip` на порту 8080 (лише в мережі compose);
+  - MP3 128 kbps на mount `/stream`, назви треків в Icecast у UTF-8.
+- **Бот** (`Playout/`): `PlayoutService.NextAsync` бере наступне відтворення й вирішує, що віддати: представлення «перед треком» або готову репліку ведучого — окремим елементом (трек — наступною відповіддю, `PlayoutState` у пам'яті), «поверх початку» — разом з треком; трек без файлу → `Failed` і наступний. `HostAnnouncements` озвучує репліки для наступних `Playout__AnnounceAhead` (5) треків без представлення в `intros/announce-{id}.wav` і прибирає їх після ефіру.
+- **Icecast** (`deploy/icecast`: образ `libretime/icecast:2.5.0` + `icecast.xml` + entrypoint, що вписує пароль джерела в mount): на `/stream` діє URL auth — `listener_add` / `listener_remove` ідуть на `POST /internal/icecast/auth` бота (перевірка `?token=`, відповідь `icecast-auth-user: 1`; сесії для статистики, D-021), анонімні слухачі не пускаються.
 
 ### Синтез голосу ведучого — **[прийнято]** D-027, D-028
-- Piper HTTP-сервер у контейнері `tts` (`deploy/tts/Dockerfile`), голос `uk_UA-ukrainian_tts-medium` вшитий в образ. Бот: `ISpeechSynthesizer` → `PiperSpeechSynthesizer` (`POST /synthesize`, WAV).
+- Piper HTTP-сервер у контейнері `tts` (`deploy/tts/Dockerfile`), голос `uk_UA-ukrainian_tts-medium` вшитий в образ, спікер `mykyta` (D-031). Бот: `ISpeechSynthesizer` → `PiperSpeechSynthesizer` (`POST /synthesize` з `Content-Length`, WAV).
+- Модель читає лише малі українські літери й базову пунктуацію, тому кожен текст спершу проходить `SpeechText.Prepare`: нижній регістр, транслітерація латиниці «на слух», числа словами, апостроф `'`.
 - Ведучий завжди говорить українською з суржиком і сленгом; репліки для треків без представлення — `HostLines` (Core). Текст учасника читається як є.
 
 ### Дані — **[запропоновано]** D-003, D-025
@@ -65,7 +73,7 @@ Member 1─* Track 1─0..1 Intro
 | `Track` | трек плейлиста | `Source` база/друг/чарт (D-014), `Origin` файл/посилання (D-017), `State` Pending → Ready / Failed → Archived / Removed, `FilePath`, `SourceUrl`, `TelegramFileId`, `ChartRank`, `AddedBy`, `AddedAt`, `ArchivedAt`, `RemovedAt`; індекс (`Source`, `State`, `AddedAt`) для архівації й оновлення чартів |
 | `Intro` | представлення (D-016) | одне на трек; `Kind` голос/TTS, `Placement` (за замовчуванням `BeforeTrack`), `Text`, `FilePath` |
 | `PlaylistSlot` | місце в шафлі (D-019) | ключ — `TrackId`; `Position` унікальна, крок 1024; `MovedBy`/`MovedAt` для ручної перестановки адміном |
-| `Play` | історія ефіру, `/now` (D-021) | `StartedAt`, `EndedAt` (null = зараз в ефірі), `EndReason`, `WithIntro`, `Position` (позиція слота на момент ефіру — курсор ротації, D-029); трек з історією не видаляється (RESTRICT) |
+| `Play` | історія ефіру, `/now` (D-021) | `Queued` (Liquidsoap узяв, але ще не почав, D-031), `StartedAt`, `EndedAt` (null = в черзі або в ефірі), `EndReason`, `WithIntro`, `Position` (позиція слота — курсор ротації, D-029); трек з історією не видаляється (RESTRICT) |
 | `SkipVote` | голос за пропуск (D-018) | ключ (`PlayId`, `MemberId`) |
 | `StreamToken` | особисте посилання на потік (D-015) | `Value` унікальне; не більше одного активного (`RevokedAt IS NULL`) на учасника |
 | `ListenSession` | статистика прослуховувань (D-021) | `IcecastClientId` (для події відключення), `StartedAt`, `EndedAt` |
@@ -101,8 +109,8 @@ Member 1─* Track 1─0..1 Intro
 ### Розгортання — **[прийнято]** D-004, D-005, D-022; образи й розкладка — **[запропоновано]** D-024
 - `docker-compose.yml`:
   - `bot`: образ з `Dockerfile` (multi-stage, збирається під архітектуру хоста, на Oracle — arm64), працює не від root; volumes `bot-data:/data` (SQLite) і `media:/media` (аудіо);
-  - `icecast`: `libretime/icecast:2.5.0`, паролі з `.env`; назовні не відкритий;
-  - `liquidsoap`: `savonet/liquidsoap:v2.4.7`, скрипт `deploy/liquidsoap/radio.liq`, `media` лише для читання. Поки грає `/media/base` у шафлі (тиша, якщо порожньо) і віддає MP3 128 kbps на mount `/stream`;
+  - `icecast`: образ з `deploy/icecast` (на основі `libretime/icecast:2.5.0`), паролі з `.env`; назовні не відкритий;
+  - `liquidsoap`: `savonet/liquidsoap:v2.4.7`, скрипт `deploy/liquidsoap/radio.liq`, `media` лише для читання, `BOT_URL=http://bot:8080`; бере елементи в бота, віддає MP3 128 kbps на mount `/stream`;
   - `caddy`: `caddy:2.10-alpine`, порти 80/443, HTTPS для `RADIO_DOMAIN`; назовні проксуються `/stream` (Icecast), `/app/*` і `/api/*` (бот, D-030); адмінка Icecast і внутрішні ендпоінти бота (`/health`, `/internal/*`) лишаються всередині мережі compose;
   - `bot` містить ffmpeg і yt-dlp (окремий бінарник релізу під архітектуру, версія — build arg `YT_DLP_VERSION`, оновлення = rebuild);
   - `tts`: образ з `deploy/tts/Dockerfile` (Piper, D-028), назовні не відкритий, бот звертається на `http://tts:5000`.
@@ -116,11 +124,11 @@ AbobaRadio.slnx
 ├─ src/
 │  ├─ AbobaRadio.Core       доменні типи без залежностей: сутності (Domain/), опції (StorageOptions, MediaLayout), тексти бота (BotTextsCatalog, uk/en)
 │  ├─ AbobaRadio.Data       EF Core + SQLite: RadioDbContext, Configurations/, Migrations/, DatabaseMigrator, AddRadioData()
-│  ├─ AbobaRadio.Station    логіка станції: Members/, Tracks/ (yt-dlp, фонові воркери), Intros/ (Piper), Playlist/, Skips/, Listening/, Media/; AddRadioStation()
+│  ├─ AbobaRadio.Station    логіка станції: Members/, Tracks/ (yt-dlp, ffprobe, базова добірка, фонові воркери), Intros/ (Piper, SpeechText), Playlist/, Playout/ (Liquidsoap, репліки ведучого), Skips/, Listening/, Media/; AddRadioStation()
 │  ├─ AbobaRadio.Telegram   Telegram.Bot: BotPollingService (long polling, меню команд), UpdateHandler, RadioBot (команди й діалоги), ConversationState, TelegramTrackEvents; AddRadioTelegram()
-│  └─ AbobaRadio.Server     точка входу (ASP.NET Core minimal API): склеює DI, /health, /internal/icecast/auth, Mini App (WebApp/ — API, wwwroot/app — сторінка)
+│  └─ AbobaRadio.Server     точка входу (ASP.NET Core minimal API): склеює DI, /health, /internal/icecast/auth, /internal/playout/*, Mini App (WebApp/ — API, wwwroot/app — сторінка)
 ├─ tests/AbobaRadio.Tests   xUnit v3 на Microsoft Testing Platform, WebApplicationFactory для Server
-└─ deploy/                  конфіги сервісів compose: liquidsoap/radio.liq, caddy/Caddyfile, tts/Dockerfile
+└─ deploy/                  конфіги сервісів compose: liquidsoap/radio.liq, icecast/ (Dockerfile, icecast.xml), caddy/Caddyfile, tts/Dockerfile
 ```
 
 - Залежності: `Server → Telegram → Station → Data → Core`. Кожен проєкт реєструє свої сервіси методом-розширенням `Add…()`, `Program.cs` лише їх викликає.
@@ -130,9 +138,10 @@ AbobaRadio.slnx
   - `Storage__DatabasePath`, `Storage__MediaPath`;
   - `Radio__OwnerTelegramId` (власник = перший адмін, D-026), `Radio__StreamUrl`, `Radio__FriendTrackLifetimeDays`;
   - `Downloader__YtDlpPath`, `Downloader__MaxDurationMinutes`, `Downloader__AllowedHosts__0…`;
-  - `Tts__BaseUrl`, `Tts__Speaker`, `Tts__MaxTextLength`;
+  - `Tts__BaseUrl`, `Tts__Speaker` (за замовчуванням `mykyta`), `Tts__MaxTextLength`;
+  - `Playout__LiquidsoapUrl`, `Playout__MediaRoot` (шлях медіа в Liquidsoap), `Playout__AnnounceAhead`, `Playout__BaseScanMinutes`, `Playout__FfprobePath` (D-031);
   - `WebApp__Url`, `WebApp__InitDataLifetimeHours`, `WebApp__MaxUploadMegabytes`, `WebApp__MaxVoiceMegabytes` (D-030).
-- Порядок старту: `StorageInitializer` створює теку БД і `/media/{base,friends,intros}`, потім `DatabaseMigrator` застосовує міграції, потім фонові воркери станції й polling бота.
+- Порядок старту: `StorageInitializer` створює теку БД і `/media/{base,friends,intros}`, потім `DatabaseMigrator` застосовує міграції, потім фонові воркери станції (зокрема перше сканування базової добірки) й polling бота.
 - Тексти бота: усі в `BotTextsCatalog`; мова `uk*` → українська, решта → англійська **[запропоновано]**.
 - `/health` перевіряє, що процес живий і БД відповідає (`AddDbContextCheck`).
 - Міграції: `dotnet-ef` — локальний інструмент (`dotnet-tools.json`); `RadioDbContextDesignTimeFactory` дає змогу створювати міграції без токена бота. Згенеровані файли в `Migrations/` позначені в `.editorconfig` як generated code.
