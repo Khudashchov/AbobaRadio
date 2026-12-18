@@ -21,9 +21,10 @@
 ### 2026-12-18
 - Створено репозиторій: `README.md`, `CLAUDE.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `.gitignore`, `.editorconfig`, `.env.example`.
 - Зафіксовано базові рішення D-001…D-006 і відкриті питання O-1…O-9.
-- Назва проєкту: AbobaRadio (D-007). Створено приватний репозиторій `abobaradio` на GitHub.
+- Назва проєкту: AbobaRadio (D-007). Створено приватний репозиторій `AbobaRadio` на GitHub.
+- Правило авторства в git і на GitHub (D-008). Додано `docs/ARCHITECTURE.md` (чернетка) і правило його вести (D-009).
 
 ## Наступні кроки
 1. Відповісти на O-1…O-9.
-2. Описати архітектуру в `docs/ARCHITECTURE.md`.
+2. Доповнити архітектуру в `docs/ARCHITECTURE.md` за відповідями.
 3. Згенерувати скелет солюшена.
