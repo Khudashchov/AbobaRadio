@@ -38,4 +38,9 @@ AbobaRadio — Telegram-бот «радіо» для компанії друзі
 - Коментарі на GitHub (до PR, issues, рев'ю) не додаються.
 
 ## Команди
-Цей розділ заповнюється, коли з'явиться солюшен (build, test, run, міграції, docker).
+- Збірка: `dotnet build` (попередження = помилки).
+- Тести: `dotnet test` (xUnit v3 на Microsoft Testing Platform).
+- Запуск бота локально: `Telegram__BotToken=<токен> dotnet run --project src/AbobaRadio.Server`.
+- Увесь стек: `docker compose up -d --build` (потрібен заповнений `.env`).
+- Перевірка compose без запуску: `docker compose config -q`.
+- Міграції EF Core: з'являться на етапі 3.

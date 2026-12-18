@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>AbobaRadio.Server</RootNamespace>
+    <UserSecretsId>abobaradio-server</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AbobaRadio.Data\AbobaRadio.Data.csproj" />
+    <ProjectReference Include="..\AbobaRadio.Telegram\AbobaRadio.Telegram.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,55 @@
+name: abobaradio
+
+services:
+  bot:
+    build: .
+    image: abobaradio-bot
+    restart: unless-stopped
+    environment:
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+    volumes:
+      - bot-data:/data
+      - media:/media
+
+  icecast:
+    image: libretime/icecast:2.5.0
+    restart: unless-stopped
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?set ICECAST_SOURCE_PASSWORD in .env}
+      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:?set ICECAST_RELAY_PASSWORD in .env}
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:?set ICECAST_ADMIN_PASSWORD in .env}
+      ICECAST_HOSTNAME: ${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}
+
+  liquidsoap:
+    image: savonet/liquidsoap:v2.4.7
+    restart: unless-stopped
+    command: ["/etc/liquidsoap/radio.liq"]
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?set ICECAST_SOURCE_PASSWORD in .env}
+    volumes:
+      - ./deploy/liquidsoap/radio.liq:/etc/liquidsoap/radio.liq:ro
+      - media:/media:ro
+    depends_on:
+      - icecast
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      RADIO_DOMAIN: ${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - icecast
+
+volumes:
+  bot-data:
+  media:
+  caddy-data:
+  caddy-config:
