@@ -7,9 +7,20 @@ services:
     restart: unless-stopped
     environment:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+      Radio__OwnerTelegramId: ${RADIO_OWNER_TELEGRAM_ID:?set RADIO_OWNER_TELEGRAM_ID in .env}
+      Radio__StreamUrl: https://${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}/stream
+      Tts__BaseUrl: http://tts:5000/
+      Tts__Speaker: ${TTS_SPEAKER:-}
     volumes:
       - bot-data:/data
       - media:/media
+    depends_on:
+      - tts
+
+  tts:
+    build: deploy/tts
+    image: abobaradio-tts
+    restart: unless-stopped
 
   icecast:
     image: libretime/icecast:2.5.0
