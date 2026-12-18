@@ -5,6 +5,7 @@ Telegram-бот «радіо» для компанії друзів: спіль�
 - Рішення: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Прогрес: [docs/PROGRESS.md](docs/PROGRESS.md)
 - Архітектура: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Розгортання на сервері: [docs/DEPLOY.md](docs/DEPLOY.md)
 - Інструкції для Claude: [CLAUDE.md](CLAUDE.md)
 
 ## Запуск
