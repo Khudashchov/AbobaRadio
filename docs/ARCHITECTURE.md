@@ -50,10 +50,32 @@ Oracle Cloud Always Free, ARM VM (D-022) ─ docker compose
 ### Mini App — **[запропоновано]**
 - Статична сторінка на тому ж сервері за Caddy: черга, перестановка для адміна, статистика. Відкривається кнопкою в боті. Звук грає у зовнішньому плеєрі, не в Mini App (D-012).
 
-### Розгортання — **[прийнято]** D-004, D-005, D-022
-- `docker compose`: `bot`, `liquidsoap`, `icecast`, `caddy`, `tts`.
-- Конфіг і секрети через змінні середовища та `.env`.
+### Розгортання — **[прийнято]** D-004, D-005, D-022; образи й розкладка — **[запропоновано]** D-024
+- `docker-compose.yml`:
+  - `bot`: образ з `Dockerfile` (multi-stage, збирається під архітектуру хоста, на Oracle — arm64), працює не від root; volumes `bot-data:/data` (SQLite) і `media:/media` (аудіо);
+  - `icecast`: `libretime/icecast:2.5.0`, паролі з `.env`; назовні не відкритий;
+  - `liquidsoap`: `savonet/liquidsoap:v2.4.7`, скрипт `deploy/liquidsoap/radio.liq`, `media` лише для читання. Поки грає `/media/base` у шафлі (тиша, якщо порожньо) і віддає MP3 128 kbps на mount `/stream`;
+  - `caddy`: `caddy:2.10-alpine`, порти 80/443, HTTPS для `RADIO_DOMAIN`; назовні проксується лише `/stream`, адмінка Icecast лишається всередині мережі compose;
+  - `tts` додамо на етапі 4, коли оберемо рушій синтезу.
+- Конфіг і секрети через змінні середовища та `.env` (шаблон — `.env.example`).
 - Домен `radio.auranet.social` (Cloudflare DNS, без проксі), сертифікат Let's Encrypt через Caddy.
 
-## Структура солюшена
-Буде описана на етапі 2 (скелет солюшена).
+## Структура солюшена — **[запропоновано]** D-023
+
+```
+AbobaRadio.slnx
+├─ src/
+│  ├─ AbobaRadio.Core       доменні типи без залежностей: опції (StorageOptions, MediaLayout), тексти бота (BotTextsCatalog, uk/en)
+│  ├─ AbobaRadio.Data       EF Core + SQLite: RadioDbContext, AddRadioData()
+│  ├─ AbobaRadio.Telegram   Telegram.Bot: TelegramOptions, BotPollingService (long polling), UpdateHandler, AddRadioTelegram()
+│  └─ AbobaRadio.Server     точка входу (ASP.NET Core minimal API): склеює DI, /health, далі внутрішні ендпоінти для Liquidsoap/Icecast
+├─ tests/AbobaRadio.Tests   xUnit v3 на Microsoft Testing Platform, WebApplicationFactory для Server
+└─ deploy/                  конфіги сервісів compose: liquidsoap/radio.liq, caddy/Caddyfile
+```
+
+- Залежності: `Server → Data, Telegram → Core`. Кожен проєкт реєструє свої сервіси методом-розширенням `Add…()`, `Program.cs` лише їх викликає.
+- Спільні налаштування збірки в `Directory.Build.props` (net10.0, nullable, попередження = помилки, аналізатори), версії пакетів — централізовано в `Directory.Packages.props`.
+- Конфіг: секції `Telegram`, `Storage` з `appsettings.json` і змінних середовища (`Telegram__BotToken`, `Storage__DatabasePath`, `Storage__MediaPath`). Опції перевіряються на старті (`ValidateOnStart`): без токена бот не запуститься.
+- `StorageInitializer` на старті створює теку БД і `/media/base`.
+- Тексти бота: усі в `BotTextsCatalog`; мова `uk*` → українська, решта → англійська **[запропоновано]**.
+- `/health` поки перевіряє лише, що процес живий; перевірка БД з'явиться разом з міграціями (етап 3).

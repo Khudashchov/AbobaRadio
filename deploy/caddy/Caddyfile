@@ -1,0 +1,14 @@
+# Public entry point (D-022). Only the stream is exposed; Icecast admin stays internal.
+{$RADIO_DOMAIN} {
+	handle /stream* {
+		reverse_proxy icecast:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Mini App static files arrive here later (handle /app*).
+
+	handle {
+		respond "AbobaRadio" 200
+	}
+}
