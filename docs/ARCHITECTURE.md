@@ -106,7 +106,7 @@ Member 1─* Track 1─0..1 Intro
 
 - Помилки — `{ "error": "<код>" }` з HTTP-статусом; сторінка перекладає код у текст. Enum-и в JSON — рядками.
 
-### Розгортання — **[прийнято]** D-004, D-005, D-022; образи й розкладка — **[запропоновано]** D-024
+### Розгортання — **[прийнято]** D-004, D-005, D-022; образи й розкладка — **[запропоновано]** D-024, сервер — **[запропоновано]** D-032
 - `docker-compose.yml`:
   - `bot`: образ з `Dockerfile` (multi-stage, збирається під архітектуру хоста, на Oracle — arm64), працює не від root; volumes `bot-data:/data` (SQLite) і `media:/media` (аудіо);
   - `icecast`: образ з `deploy/icecast` (на основі `libretime/icecast:2.5.0`), паролі з `.env`; назовні не відкритий;
@@ -116,6 +116,7 @@ Member 1─* Track 1─0..1 Intro
   - `tts`: образ з `deploy/tts/Dockerfile` (Piper, D-028), назовні не відкритий, бот звертається на `http://tts:5000`.
 - Конфіг і секрети через змінні середовища та `.env` (шаблон — `.env.example`).
 - Домен `radio.auranet.social` (Cloudflare DNS, без проксі), сертифікат Let's Encrypt через Caddy.
+- **Сервер** (D-032): Oracle `VM.Standard.A1.Flex` 2 OCPU / 12 ГБ, Ubuntu 24.04 aarch64, диск 100 ГБ. Репозиторій склоновано в `~/abobaradio` через deploy key (лише читання), образи збираються на сервері. `.env` створює `deploy/server/init-env.sh`, оновлення — `deploy/server/update.sh` (`git pull` + `docker compose up -d --build`). Інструкція — `docs/DEPLOY.md`.
 
 ## Структура солюшена — **[запропоновано]** D-023
 
@@ -128,7 +129,7 @@ AbobaRadio.slnx
 │  ├─ AbobaRadio.Telegram   Telegram.Bot: BotPollingService (long polling, меню команд), UpdateHandler, RadioBot (команди й діалоги), ConversationState, TelegramTrackEvents; AddRadioTelegram()
 │  └─ AbobaRadio.Server     точка входу (ASP.NET Core minimal API): склеює DI, /health, /internal/icecast/auth, /internal/playout/*, Mini App (WebApp/ — API, wwwroot/app — сторінка)
 ├─ tests/AbobaRadio.Tests   xUnit v3 на Microsoft Testing Platform, WebApplicationFactory для Server
-└─ deploy/                  конфіги сервісів compose: liquidsoap/radio.liq, icecast/ (Dockerfile, icecast.xml), caddy/Caddyfile, tts/Dockerfile
+└─ deploy/                  конфіги сервісів compose: liquidsoap/radio.liq, icecast/ (Dockerfile, icecast.xml), caddy/Caddyfile, tts/Dockerfile; server/ — скрипти розгортання на Oracle (D-032)
 ```
 
 - Залежності: `Server → Telegram → Station → Data → Core`. Кожен проєкт реєструє свої сервіси методом-розширенням `Add…()`, `Program.cs` лише їх викликає.
