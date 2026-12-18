@@ -21,6 +21,7 @@
 ### 2026-12-18
 - Створено репозиторій: `README.md`, `CLAUDE.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `.gitignore`, `.editorconfig`, `.env.example`.
 - Зафіксовано базові рішення D-001…D-006 і відкриті питання O-1…O-9.
+- Назва проєкту: AbobaRadio (D-007). Створено приватний репозиторій `abobaradio` на GitHub.
 
 ## Наступні кроки
 1. Відповісти на O-1…O-9.
