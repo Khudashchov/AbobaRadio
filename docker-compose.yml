@@ -9,6 +9,7 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
       Radio__OwnerTelegramId: ${RADIO_OWNER_TELEGRAM_ID:?set RADIO_OWNER_TELEGRAM_ID in .env}
       Radio__StreamUrl: https://${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}/stream
+      WebApp__Url: https://${RADIO_DOMAIN:?set RADIO_DOMAIN in .env}/app/
       Tts__BaseUrl: http://tts:5000/
       Tts__Speaker: ${TTS_SPEAKER:-}
     volumes:
@@ -58,6 +59,7 @@ services:
       - caddy-config:/config
     depends_on:
       - icecast
+      - bot
 
 volumes:
   bot-data:

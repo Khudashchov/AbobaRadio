@@ -1,3 +1,4 @@
+using AbobaRadio.Core.Configuration;
 using AbobaRadio.Core.Localization;
 using AbobaRadio.Station.Tracks;
 using Microsoft.Extensions.Configuration;
@@ -17,6 +18,11 @@ public static class TelegramServiceCollectionExtensions
     {
         services.AddOptions<TelegramOptions>()
             .Bind(configuration.GetSection(TelegramOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<WebAppOptions>()
+            .Bind(configuration.GetSection(WebAppOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 

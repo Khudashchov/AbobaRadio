@@ -2,6 +2,7 @@ using AbobaRadio.Core.Configuration;
 using AbobaRadio.Core.Domain;
 using AbobaRadio.Data;
 using AbobaRadio.Station.Media;
+using AbobaRadio.Station.Tracks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -31,11 +32,44 @@ public sealed partial class IntroService(
 {
     public int MaxTextLength => ttsOptions.Value.MaxTextLength;
 
-    /// <summary>Saves a voice message as the intro; <paramref name="writeContent"/> writes the OGG file.</summary>
-    public async Task<IntroResult> SetVoiceAsync(
+    /// <summary>Extensions accepted for recorded or uploaded voice intros (browser recorders give WebM or MP4).</summary>
+    public static readonly IReadOnlySet<string> VoiceExtensions =
+        new HashSet<string>(TrackService.AudioExtensions.Concat([".webm", ".mp4"]), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Saves a Telegram voice message as the intro; <paramref name="writeContent"/> writes the OGG file.</summary>
+    public Task<IntroResult> SetVoiceAsync(
         Member actor,
         int trackId,
         string telegramFileId,
+        Func<Stream, CancellationToken, Task> writeContent,
+        CancellationToken cancellationToken) =>
+        SetVoiceCoreAsync(actor, trackId, telegramFileId, ".ogg", writeContent, cancellationToken);
+
+    /// <summary>
+    /// Saves a recorded or uploaded voice file from the web app as the intro;
+    /// <paramref name="extension"/> must be one of <see cref="VoiceExtensions"/>.
+    /// </summary>
+    public Task<IntroResult> SetVoiceFileAsync(
+        Member actor,
+        int trackId,
+        string extension,
+        Func<Stream, CancellationToken, Task> writeContent,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        if (!VoiceExtensions.Contains(extension))
+        {
+            throw new ArgumentException("Unsupported voice file extension.", nameof(extension));
+        }
+
+        return SetVoiceCoreAsync(actor, trackId, null, extension.ToLowerInvariant(), writeContent, cancellationToken);
+    }
+
+    private async Task<IntroResult> SetVoiceCoreAsync(
+        Member actor,
+        int trackId,
+        string? telegramFileId,
+        string extension,
         Func<Stream, CancellationToken, Task> writeContent,
         CancellationToken cancellationToken)
     {
@@ -49,7 +83,7 @@ public sealed partial class IntroService(
 
         // Replace first: it deletes the old file, which may have the same name.
         var intro = Replace(track, IntroKind.Voice);
-        var relative = MediaStorage.RelativePath(MediaLayout.IntrosFolder, $"{track.Id}-voice.ogg");
+        var relative = MediaStorage.RelativePath(MediaLayout.IntrosFolder, $"{track.Id}-voice{extension}");
         media.EnsureFolder(MediaLayout.IntrosFolder);
         await using (var file = File.Create(media.FullPath(relative)))
         {

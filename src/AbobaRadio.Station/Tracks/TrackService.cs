@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 
 namespace AbobaRadio.Station.Tracks;
 
-/// <summary>What the bot knows about an audio file sent to it.</summary>
-public sealed record AudioFileInfo(string Title, string? Artist, int? DurationSeconds, string TelegramFileId, string Extension);
+/// <summary>What is known about an audio file sent to the bot or uploaded in the web app (no Telegram file id there).</summary>
+public sealed record AudioFileInfo(string Title, string? Artist, int? DurationSeconds, string? TelegramFileId, string Extension);
 
 public enum AddLinkResult
 {

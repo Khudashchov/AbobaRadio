@@ -1,4 +1,5 @@
-# Public entry point (D-022). Only the stream is exposed; Icecast admin stays internal.
+# Public entry point (D-022). Exposed: the stream and the Mini App with its API (D-030).
+# Icecast admin and the bot's internal endpoints (/health, /internal/*) stay inside compose.
 {$RADIO_DOMAIN} {
 	handle /stream* {
 		reverse_proxy icecast:8000 {
@@ -6,7 +7,15 @@
 		}
 	}
 
-	# Mini App static files arrive here later (handle /app*).
+	redir /app /app/
+
+	handle /app/* {
+		reverse_proxy bot:8080
+	}
+
+	handle /api/* {
+		reverse_proxy bot:8080
+	}
 
 	handle {
 		respond "AbobaRadio" 200

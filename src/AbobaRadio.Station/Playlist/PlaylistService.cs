@@ -35,6 +35,7 @@ public sealed class PlaylistService(RadioDbContext db, TimeProvider time, Random
         var cursor = await GetCursorAsync(cancellationToken);
         return await db.Tracks
             .Include(t => t.AddedBy)
+            .Include(t => t.Intro)
             .Where(t => t.Slot != null && t.Slot.Position > cursor)
             .OrderBy(t => t.Slot!.Position)
             .Take(limit)

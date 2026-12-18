@@ -8,6 +8,7 @@ public sealed class BotTextsCatalog
     private const string UkrainianHelp =
         """
         Що вмію:
+        /app — відкрити радіо: ефір, черга, додавання треків і статистика в одному вікні
         • кинь аудіофайл або посилання на YouTube чи SoundCloud, і трек піде в ефір;
         /listen — твоє особисте посилання на ефір
         /now — що зараз грає
@@ -21,6 +22,7 @@ public sealed class BotTextsCatalog
     private const string EnglishHelp =
         """
         What I can do:
+        /app — open the radio: on air, queue, adding tracks and stats in one window
         • send an audio file or a YouTube or SoundCloud link and the track goes on air;
         /listen — your personal stream link
         /now — what is playing
@@ -36,6 +38,7 @@ public sealed class BotTextsCatalog
         Welcome = "Привіт! Це AbobaRadio, радіо для нашої компанії. Закидай треки, а ведучий представить їх в ефірі.\n\n" + UkrainianHelp,
         CommandMenu =
         [
+            new("app", "Відкрити радіо"),
             new("listen", "Особисте посилання на ефір"),
             new("now", "Що зараз грає"),
             new("queue", "Що буде далі"),
@@ -45,6 +48,9 @@ public sealed class BotTextsCatalog
             new("help", "Підказка"),
         ],
         Help = UkrainianHelp,
+        OpenApp = "Відкрити радіо",
+        AppPrompt = "Ефір, черга, додавання треків з представленням і статистика — усе тут:",
+        AppUnavailable = "Веб-інтерфейс ще не налаштований: адміну треба вказати адресу WebApp__Url. Поки що користуйся командами.",
         AdminHelp =
             """
             Команди адміна:
@@ -131,6 +137,7 @@ public sealed class BotTextsCatalog
         Welcome = "Hi! This is AbobaRadio, the radio for our crew. Drop your tracks and the host will introduce them on air.\n\n" + EnglishHelp,
         CommandMenu =
         [
+            new("app", "Open the radio"),
             new("listen", "Personal stream link"),
             new("now", "What is playing"),
             new("queue", "What is next"),
@@ -140,6 +147,9 @@ public sealed class BotTextsCatalog
             new("help", "Help"),
         ],
         Help = EnglishHelp,
+        OpenApp = "Open the radio",
+        AppPrompt = "On air, queue, adding tracks with an intro and stats, all in one place:",
+        AppUnavailable = "The web app is not set up yet: the admin needs to set WebApp__Url. Use the commands for now.",
         AdminHelp =
             """
             Admin commands:

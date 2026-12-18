@@ -59,6 +59,14 @@ public sealed class MemberService(RadioDbContext db, IOptions<RadioOptions> opti
         return member;
     }
 
+    /// <summary>All members, admins first, then by name.</summary>
+    public async Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken) =>
+        await db.Members
+            .AsNoTracking()
+            .OrderByDescending(m => m.IsAdmin)
+            .ThenBy(m => m.DisplayName)
+            .ToListAsync(cancellationToken);
+
     /// <summary>Finds a member by <c>@username</c> or numeric Telegram id.</summary>
     public Task<Member?> FindAsync(string reference, CancellationToken cancellationToken)
     {
