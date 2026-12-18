@@ -43,9 +43,30 @@ Oracle Cloud Always Free, ARM VM (D-022) ─ docker compose
 ### Синтез голосу ведучого — **[запропоновано]**
 - Локальний TTS (наприклад, Piper) в окремому контейнері, щоб не платити за API. Вибір рушія — етап 4.
 
-### Дані — **[запропоновано]** D-003
-- SQLite + EF Core, файл на volume. Аудіо на диску (`/media`), у БД — метадані й шляхи.
-- Сутності (чернетка, уточнимо на етапі 3): `Member` (Telegram id, мова, адмін), `Track` (джерело: база / друг / чарт, хто додав, коли, архів), `Intro` (тип, текст, файл, розміщення), `Play` (що й коли грало), `SkipVote`, `StreamToken`, `ListenSession` (хто, коли підключився й відключився).
+### Дані — **[запропоновано]** D-003, D-025
+- SQLite + EF Core, файл на volume `bot-data`. Аудіо на диску (`/media`), у БД — метадані й шляхи відносно `/media`.
+- Час — UTC `DateTime`, enum-и — текстом. Міграції застосовуються під час старту, `/health` перевіряє БД.
+
+```
+Member 1─* Track 1─0..1 Intro
+   │          ├─0..1 PlaylistSlot (Position, MovedBy → Member)
+   │          └─* Play 1─* SkipVote *─1 Member
+   └─* StreamToken 1─* ListenSession *─1 Member
+```
+
+| Сутність | Призначення | Ключові поля й обмеження |
+|---|---|---|
+| `Member` | учасник (D-011) | `TelegramUserId` унікальний, `LanguageCode`, `IsAdmin` (D-018) |
+| `Track` | трек плейлиста | `Source` база/друг/чарт (D-014), `Origin` файл/посилання (D-017), `State` Pending → Ready / Failed → Archived / Removed, `FilePath`, `SourceUrl`, `TelegramFileId`, `ChartRank`, `AddedBy`, `AddedAt`, `ArchivedAt`, `RemovedAt`; індекс (`Source`, `State`, `AddedAt`) для архівації й оновлення чартів |
+| `Intro` | представлення (D-016) | одне на трек; `Kind` голос/TTS, `Placement` (за замовчуванням `BeforeTrack`), `Text`, `FilePath` |
+| `PlaylistSlot` | місце в шафлі (D-019) | ключ — `TrackId`; `Position` унікальна, крок 1024; `MovedBy`/`MovedAt` для ручної перестановки адміном |
+| `Play` | історія ефіру, `/now` (D-021) | `StartedAt`, `EndedAt` (null = зараз в ефірі), `EndReason`, `WithIntro`; трек з історією не видаляється (RESTRICT) |
+| `SkipVote` | голос за пропуск (D-018) | ключ (`PlayId`, `MemberId`) |
+| `StreamToken` | особисте посилання на потік (D-015) | `Value` унікальне; не більше одного активного (`RevokedAt IS NULL`) на учасника |
+| `ListenSession` | статистика прослуховувань (D-021) | `IcecastClientId` (для події відключення), `StartedAt`, `EndedAt` |
+
+- Ротація: планувальник грає слоти за зростанням `Position`; що грало останнім — видно з `Play`. Після останнього слота — новий шафл з кроком 1024. Адмін переставляє трек, ставлячи йому вільну позицію між сусідами; перенумерація — лише коли проміжок закінчився.
+- Архівація треку друга (14 днів) і заміна чартових треків: `State = Archived`, слот видаляється. Видалення власником чи адміном: `State = Removed`, слот видаляється, файл можна прибрати з диска.
 
 ### Mini App — **[запропоновано]**
 - Статична сторінка на тому ж сервері за Caddy: черга, перестановка для адміна, статистика. Відкривається кнопкою в боті. Звук грає у зовнішньому плеєрі, не в Mini App (D-012).
@@ -65,8 +86,8 @@ Oracle Cloud Always Free, ARM VM (D-022) ─ docker compose
 ```
 AbobaRadio.slnx
 ├─ src/
-│  ├─ AbobaRadio.Core       доменні типи без залежностей: опції (StorageOptions, MediaLayout), тексти бота (BotTextsCatalog, uk/en)
-│  ├─ AbobaRadio.Data       EF Core + SQLite: RadioDbContext, AddRadioData()
+│  ├─ AbobaRadio.Core       доменні типи без залежностей: сутності (Domain/), опції (StorageOptions, MediaLayout), тексти бота (BotTextsCatalog, uk/en)
+│  ├─ AbobaRadio.Data       EF Core + SQLite: RadioDbContext, Configurations/, Migrations/, DatabaseMigrator, AddRadioData()
 │  ├─ AbobaRadio.Telegram   Telegram.Bot: TelegramOptions, BotPollingService (long polling), UpdateHandler, AddRadioTelegram()
 │  └─ AbobaRadio.Server     точка входу (ASP.NET Core minimal API): склеює DI, /health, далі внутрішні ендпоінти для Liquidsoap/Icecast
 ├─ tests/AbobaRadio.Tests   xUnit v3 на Microsoft Testing Platform, WebApplicationFactory для Server
@@ -76,6 +97,7 @@ AbobaRadio.slnx
 - Залежності: `Server → Data, Telegram → Core`. Кожен проєкт реєструє свої сервіси методом-розширенням `Add…()`, `Program.cs` лише їх викликає.
 - Спільні налаштування збірки в `Directory.Build.props` (net10.0, nullable, попередження = помилки, аналізатори), версії пакетів — централізовано в `Directory.Packages.props`.
 - Конфіг: секції `Telegram`, `Storage` з `appsettings.json` і змінних середовища (`Telegram__BotToken`, `Storage__DatabasePath`, `Storage__MediaPath`). Опції перевіряються на старті (`ValidateOnStart`): без токена бот не запуститься.
-- `StorageInitializer` на старті створює теку БД і `/media/base`.
+- Порядок старту: `StorageInitializer` створює теку БД і `/media/base`, потім `DatabaseMigrator` застосовує міграції, потім бот починає polling.
 - Тексти бота: усі в `BotTextsCatalog`; мова `uk*` → українська, решта → англійська **[запропоновано]**.
-- `/health` поки перевіряє лише, що процес живий; перевірка БД з'явиться разом з міграціями (етап 3).
+- `/health` перевіряє, що процес живий і БД відповідає (`AddDbContextCheck`).
+- Міграції: `dotnet-ef` — локальний інструмент (`dotnet-tools.json`); `RadioDbContextDesignTimeFactory` дає змогу створювати міграції без токена бота. Згенеровані файли в `Migrations/` позначені в `.editorconfig` як generated code.

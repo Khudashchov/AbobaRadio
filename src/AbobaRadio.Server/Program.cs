@@ -4,12 +4,13 @@ using AbobaRadio.Telegram;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Order matters: folders first, then migrations (inside AddRadioData), then the bot.
 builder.Services.AddHostedService<StorageInitializer>();
 builder.Services.AddRadioData(builder.Configuration);
 builder.Services.AddRadioTelegram(builder.Configuration);
 
-// A database check joins once migrations create the schema (stage 3).
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<RadioDbContext>("database");
 
 var app = builder.Build();
 

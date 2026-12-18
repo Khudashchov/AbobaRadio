@@ -43,4 +43,4 @@ AbobaRadio — Telegram-бот «радіо» для компанії друзі
 - Запуск бота локально: `Telegram__BotToken=<токен> dotnet run --project src/AbobaRadio.Server`.
 - Увесь стек: `docker compose up -d --build` (потрібен заповнений `.env`).
 - Перевірка compose без запуску: `docker compose config -q`.
-- Міграції EF Core: з'являться на етапі 3.
+- Міграції EF Core: `dotnet tool restore`, потім `dotnet ef migrations add <Name> --project src/AbobaRadio.Data --output-dir Migrations`. Застосовуються самі під час старту сервера.

@@ -9,7 +9,10 @@ namespace AbobaRadio.Data;
 
 public static class DataServiceCollectionExtensions
 {
-    /// <summary>Registers storage options and the SQLite-backed <see cref="RadioDbContext"/>.</summary>
+    /// <summary>
+    /// Registers storage options, the SQLite-backed <see cref="RadioDbContext"/>
+    /// and the startup migrator. Register the storage folder initializer before this.
+    /// </summary>
     public static IServiceCollection AddRadioData(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<StorageOptions>()
@@ -27,6 +30,8 @@ public static class DataServiceCollectionExtensions
 
             options.UseSqlite(connectionString);
         });
+
+        services.AddHostedService<DatabaseMigrator>();
 
         return services;
     }
