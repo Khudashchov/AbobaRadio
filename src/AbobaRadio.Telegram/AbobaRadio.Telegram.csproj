@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AbobaRadio.Core\AbobaRadio.Core.csproj" />
+    <ProjectReference Include="..\AbobaRadio.Station\AbobaRadio.Station.csproj" />
   </ItemGroup>
 
 </Project>
