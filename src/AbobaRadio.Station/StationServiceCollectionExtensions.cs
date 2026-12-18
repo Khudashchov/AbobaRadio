@@ -4,6 +4,7 @@ using AbobaRadio.Station.Listening;
 using AbobaRadio.Station.Media;
 using AbobaRadio.Station.Members;
 using AbobaRadio.Station.Playlist;
+using AbobaRadio.Station.Playout;
 using AbobaRadio.Station.Skips;
 using AbobaRadio.Station.Tracks;
 using Microsoft.Extensions.Configuration;
@@ -16,7 +17,7 @@ namespace AbobaRadio.Station;
 public static class StationServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the station services: members, tracks, intros, playlist, skips, listening.
+    /// Registers the station services: members, tracks, intros, playlist, skips, listening, playout.
     /// Call after <c>AddRadioData</c> so migrations run before the workers start.
     /// The host must register an <see cref="ITrackEvents"/> implementation.
     /// </summary>
@@ -30,6 +31,10 @@ public static class StationServiceCollectionExtensions
             .Bind(configuration.GetSection(DownloaderOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<PlayoutOptions>()
+            .Bind(configuration.GetSection(PlayoutOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddOptions<TtsOptions>()
             .Bind(configuration.GetSection(TtsOptions.SectionName))
             .ValidateDataAnnotations()
@@ -39,8 +44,15 @@ public static class StationServiceCollectionExtensions
         services.TryAddSingleton(Random.Shared);
         services.AddSingleton<MediaStorage>();
         services.AddSingleton<TrackDownloadChannel>();
-        services.TryAddSingleton<IPlayoutControl, NullPlayoutControl>();
+        services.AddSingleton<PlayoutState>();
         services.TryAddSingleton<IAudioDownloader, YtDlpDownloader>();
+        services.TryAddSingleton<IAudioProbe, FfprobeAudioProbe>();
+
+        services.AddHttpClient<IPlayoutControl, LiquidsoapPlayoutControl>((provider, http) =>
+        {
+            http.BaseAddress = provider.GetRequiredService<IOptions<PlayoutOptions>>().Value.LiquidsoapUrl;
+            http.Timeout = TimeSpan.FromSeconds(5);
+        });
 
         services.AddHttpClient<ISpeechSynthesizer, PiperSpeechSynthesizer>((provider, http) =>
         {
@@ -54,9 +66,13 @@ public static class StationServiceCollectionExtensions
         services.AddScoped<IntroService>();
         services.AddScoped<ListeningService>();
         services.AddScoped<SkipVoteService>();
+        services.AddScoped<BaseLibrary>();
+        services.AddScoped<HostAnnouncements>();
+        services.AddScoped<PlayoutService>();
 
         services.AddHostedService<TrackDownloadWorker>();
         services.AddHostedService<ArchiveWorker>();
+        services.AddHostedService<PlayoutWorker>();
 
         return services;
     }

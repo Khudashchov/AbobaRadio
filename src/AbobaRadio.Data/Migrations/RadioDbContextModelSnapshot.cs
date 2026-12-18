@@ -145,6 +145,9 @@ namespace AbobaRadio.Data.Migrations
                     b.Property<int?>("Position")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("Queued")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("TEXT");
 

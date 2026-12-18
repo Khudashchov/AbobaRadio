@@ -59,6 +59,7 @@ internal sealed class TestStation : IAsyncDisposable
         services.AddSingleton<ISpeechSynthesizer>(Speech);
         services.AddSingleton<ITrackEvents>(Events);
         services.AddSingleton<IPlayoutControl>(Playout);
+        services.AddSingleton<IAudioProbe>(Probe);
         services.RemoveAll<IHostedService>();
         _provider = services.BuildServiceProvider();
     }
@@ -72,6 +73,8 @@ internal sealed class TestStation : IAsyncDisposable
     public FakeTrackEvents Events { get; } = new();
 
     public FakePlayout Playout { get; } = new();
+
+    public FakeProbe Probe { get; } = new();
 
     public string MediaRoot { get; }
 
@@ -104,8 +107,17 @@ internal sealed class TestStation : IAsyncDisposable
         return member;
     }
 
+    /// <summary>Writes a small file under the media root and returns its relative path.</summary>
+    public string WriteMedia(string relativePath)
+    {
+        var full = Path.Combine(MediaRoot, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, [1, 2, 3]);
+        return relativePath;
+    }
+
     /// <summary>Adds a ready base track with a slot at <paramref name="position"/>.</summary>
-    public async Task<Track> AddSlottedTrackAsync(string title, int position, Member? addedBy = null)
+    public async Task<Track> AddSlottedTrackAsync(string title, int position, Member? addedBy = null, string? filePath = null)
     {
         await using var db = CreateContext();
         var track = new Track
@@ -116,6 +128,7 @@ internal sealed class TestStation : IAsyncDisposable
             Title = title,
             AddedById = addedBy?.Id,
             AddedAt = Time.GetUtcNow().UtcDateTime,
+            FilePath = filePath,
             Slot = new PlaylistSlot { Position = position },
         };
         db.Tracks.Add(track);
@@ -199,4 +212,12 @@ internal sealed class FakePlayout : IPlayoutControl
         Skips++;
         return Task.CompletedTask;
     }
+}
+
+internal sealed class FakeProbe : IAudioProbe
+{
+    public Dictionary<string, AudioFileTags> Tags { get; } = new(StringComparer.Ordinal);
+
+    public Task<AudioFileTags> ProbeAsync(string fullPath, CancellationToken cancellationToken) =>
+        Task.FromResult(Tags.GetValueOrDefault(Path.GetFileName(fullPath), new AudioFileTags(null, null, 123_000)));
 }

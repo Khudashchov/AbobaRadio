@@ -1,4 +1,6 @@
 using AbobaRadio.Station.Intros;
+using AbobaRadio.Station.Playlist;
+using AbobaRadio.Station.Playout;
 using AbobaRadio.Station.Tracks;
 using AbobaRadio.Telegram;
 using AbobaRadio.Tests.Station;
@@ -10,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 namespace AbobaRadio.Tests;
 
 /// <summary>
-/// Hosts the server in-process with a temp storage folder and without Telegram polling.
+/// Hosts the server in-process with a temp storage folder, without Telegram polling and the playout worker.
 /// </summary>
 internal sealed class RadioServerFactory : WebApplicationFactory<Program>
 {
@@ -34,10 +36,16 @@ internal sealed class RadioServerFactory : WebApplicationFactory<Program>
                 d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(BotPollingService));
             services.Remove(polling);
 
+            // Tests drive the base library scan and host lines themselves.
+            services.Remove(services.Single(d =>
+                d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PlayoutWorker)));
+
             // No yt-dlp, Piper or Telegram in tests.
             services.AddSingleton<IAudioDownloader>(Downloader);
             services.AddSingleton<ISpeechSynthesizer>(Speech);
             services.AddSingleton<ITrackEvents>(Events);
+            services.AddSingleton<IAudioProbe>(Probe);
+            services.AddSingleton<IPlayoutControl>(Playout);
         });
     }
 
@@ -46,6 +54,10 @@ internal sealed class RadioServerFactory : WebApplicationFactory<Program>
     public FakeSpeech Speech { get; } = new();
 
     public FakeTrackEvents Events { get; } = new();
+
+    public FakeProbe Probe { get; } = new();
+
+    public FakePlayout Playout { get; } = new();
 
     public string MediaRoot => Path.Combine(_root, "media");
 
