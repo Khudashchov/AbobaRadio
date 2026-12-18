@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AbobaRadio.Core.Configuration;
 using AbobaRadio.Core.Domain;
 using AbobaRadio.Core.Localization;
 using AbobaRadio.Station.Intros;
@@ -8,6 +9,7 @@ using AbobaRadio.Station.Members;
 using AbobaRadio.Station.Playlist;
 using AbobaRadio.Station.Skips;
 using AbobaRadio.Station.Tracks;
+using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -28,6 +30,7 @@ public sealed class RadioBot(
     PlaylistService playlist,
     SkipVoteService skips,
     ListeningService listening,
+    IOptions<WebAppOptions> webApp,
     TimeProvider time)
 {
     /// <summary>Bot API cloud servers let bots download files up to 20 MB.</summary>
@@ -156,7 +159,10 @@ public sealed class RadioBot(
         switch (command)
         {
             case "/start":
-                await ReplyAsync(_texts.Welcome + AdminHelpSuffix(), cancellationToken);
+                await ReplyAsync(_texts.Welcome + AdminHelpSuffix(), cancellationToken, OpenAppButton());
+                break;
+            case "/app":
+                await ReplyAsync(OpenAppButton() is null ? _texts.AppUnavailable : _texts.AppPrompt, cancellationToken, OpenAppButton());
                 break;
             case "/help":
                 await ReplyAsync(_texts.Help + AdminHelpSuffix(), cancellationToken);
@@ -204,6 +210,10 @@ public sealed class RadioBot(
                 break;
         }
     }
+
+    /// <summary>Inline button that opens the Mini App (D-030); null when its address is not configured.</summary>
+    private InlineKeyboardMarkup? OpenAppButton() =>
+        webApp.Value.Url is { } url ? new InlineKeyboardMarkup(InlineKeyboardButton.WithWebApp(_texts.OpenApp, new WebAppInfo { Url = url.AbsoluteUri })) : null;
 
     private string AdminHelpSuffix() => _member.IsAdmin ? "\n" + _texts.AdminHelp : string.Empty;
 

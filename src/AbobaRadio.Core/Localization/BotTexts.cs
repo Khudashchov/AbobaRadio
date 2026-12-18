@@ -15,6 +15,17 @@ public sealed record BotTexts
 
     public required string AdminHelp { get; init; }
 
+    // Mini App (D-030).
+
+    /// <summary>Label of the inline button and the chat menu button that open the web app.</summary>
+    public required string OpenApp { get; init; }
+
+    /// <summary>Reply to <c>/app</c> above the open button.</summary>
+    public required string AppPrompt { get; init; }
+
+    /// <summary>Reply to <c>/app</c> when the web app address is not configured.</summary>
+    public required string AppUnavailable { get; init; }
+
     public required string UnknownCommand { get; init; }
 
     public required string SomethingWentWrong { get; init; }
