@@ -12,6 +12,12 @@ public sealed class Play
     /// <summary>Whether the track's intro was aired with it.</summary>
     public bool WithIntro { get; set; }
 
+    /// <summary>
+    /// The slot position the track had when it went on air: the rotation cursor.
+    /// The next play is the first slot after it (D-019).
+    /// </summary>
+    public int? Position { get; set; }
+
     public DateTime StartedAt { get; set; }
 
     /// <summary>Null while the track is on air.</summary>
