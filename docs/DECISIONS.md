@@ -55,6 +55,16 @@
 - **Рішення:** устрій системи описується в `docs/ARCHITECTURE.md` і оновлюється разом зі змінами, які його торкаються.
 - **Чому:** вимога автора вести архітектуру проєкту.
 
+### D-010 · Скіли для Claude
+- **Статус:** Прийнято (2026-12-18), скіли додаються на етапі 2 разом зі скелетом солюшена.
+- **Рішення:** у `.claude/skills/` кладемо скіли з таких джерел (разом з їхніми ліцензіями):
+  - офіційні .NET-скіли з [dotnet/skills](https://github.com/dotnet/skills) (MIT), той самий набір, що в Aura;
+  - taste-skill з [leonxlnx/taste-skill](https://github.com/leonxlnx/taste-skill) (MIT);
+  - web-design-guidelines з [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills);
+  - DESIGN.md-референси з [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT);
+  - playwright-cli з [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) (Apache-2.0).
+- **Чому:** вибір автора. .NET-скіли потрібні для C#-коду, решта — для Mini App (дизайн, перевірка UI в браузері).
+
 ---
 
 ## Відкриті питання
